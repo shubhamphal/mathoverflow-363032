@@ -1,0 +1,451 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{array}
+\usepackage[expansion=false]{microtype}
+\usepackage{booktabs}
+\usepackage[margin=1.1in]{geometry}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\emergencystretch}{1.5em}
+\raggedbottom
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\leandecl}[2]{\texttt{#1} (line~#2)}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\cE}{\mathcal{E}}
+\newcommand{\IsBest}{\mathrm{IsBest}}
+\newcommand{\State}{\mathrm{State}}
+\newcommand{\nxt}{\mathrm{next}}
+\newcommand{\cycAt}{\mathrm{cycAt}}
+\newcommand{\Fin}{\mathrm{Fin}}
+\newcommand{\Lip}{\mathrm{Lip}}
+\newcommand{\Real}{\mathrm{Re}}
+\newcommand{\Imag}{\mathrm{Im}}
+
+\title[Log-Periodic Continuum Limit in the Cyclic Random-Target Duel]{Log-Periodic Continuum Limit and Macroscopic Oscillation\\in the Cyclic Random-Target Duel}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+\date{December 2026}
+
+\subjclass[2020]{Primary 60J10, 60F99; Secondary 42A16, 60C05, 91A60}
+\keywords{Cyclic random-target duel, Random Josephus Game, absorbing Markov chain, log-periodic scaling limit, Fej\'er kernel, OEIS A071818, OEIS A336233, Lean~4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+We study the $n$-player cyclic random-target mock duel posed by Eric on MathOverflow (question~363032, June~2020), whose unit-marksmanship case $p = 1$ also governs Henry Bottomley's survival-probability numerator triangle (OEIS~A071818, 2002) and Yancheng Lu's ``Random Josephus Game'' optimal-position sequence (OEIS~A336233, 2020). Players $1, \dots, n$ take turns cyclically starting from player~$1$; on each turn the active shooter chooses one of the other surviving players uniformly at random and eliminates that target with probability $p \in (0, 1]$, until one survivor remains. Starting directly from the finite absorbing Markov chain on subsets and shooters, we first establish normalization and the exact three-branch cyclic recurrence of the winning probabilities $s(p, n, k)$ for all $p \in (0, 1]$ and $n \ge 1$. At $p = 1$, using a boundary-matched Hermite cubic barrier for uniform $O(m^{-1})$ discrete Lipschitz regularity, a centered Bernoulli Fourier-mode lower barrier certified algebraically from $m = 12$, and discrete Fej\'er approximation, we prove a uniform log-periodic continuum limit: there exists a Lipschitz continuous, $1$-periodic, nonnegative, unit-mean profile $\Psi : \R \to \R$ with $|\int_0^1 \Psi(z) e^{2\pi i z}\,dz| \ge 1/50$ such that $\max_{1 \le k \le n} |n \cdot s(1, n, k) - \Psi(\ln n - (k - 1)/n)| \to 0$ as $n \to \infty$. Consequently, for every maximizer sequence $B(n)$ at $p = 1$ (including OEIS~A336233), $n \cdot s(1, n, B(n)) \to \sup \Psi > 1$, while $\liminf_{n \to \infty} B(n)/n < \limsup_{n \to \infty} B(n)/n$, so $B(n)/n$ diverges. This resolves the $p = 1$ dynamics and refutes universal convergence of $B(n)/n$ across $p \in (0, 1]$, while leaving the small-$p$ questions open. All results are completely formalized and verified in Lean~4 over seven Mathlib modules.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{The cyclic random-target duel and problem history}
+Fix an integer $n \ge 1$ and a marksmanship parameter $p \in (0, 1]$. Arrange $n$ players labeled $1, 2, \dots, n$ in a circle. Starting with player~$1$, surviving players act sequentially in cyclic order $1, 2, \dots, n, 1, 2, \dots$: whenever at least two players remain, the active shooter picks one of the other surviving players uniformly at random and fires a shot hitting independently with probability~$p$; if hit, the target is eliminated, and in either case the turn advances to the next surviving player strictly after the shooter in cyclic order. The sole survivor wins.
+
+Write $s(p, n, k)$ for the winning probability of player $k \in \{1, \dots, n\}$, and call $b \in \{1, \dots, n\}$ a \emph{best position}, written $\IsBest(p, n, b)$, if $s(p, n, k) \le s(p, n, b)$ for all $1 \le k \le n$. On June~14, 2020 (revised June~18, 2020 to clarify uniform random target selection and record the explicit recurrence and numerical plots), Eric posed MathOverflow question~363032~\cite{Eric2020}, asking for the asymptotic dynamics of a maximizing position $B(n)$ as $n \to \infty$, and specifically:
+\begin{enumerate}
+\item Does $\lim_{n \to \infty} B(n)/n$ exist for any $p$? At $p = 1$, Eric observed numerically that $k \mapsto s(1, n, k)$ looks sinusoidal while $B(n)$ oscillates sawtooth-like across $\{1, \dots, n\}$, and asked whether the peaks eventually erode relative to the diagonal so that $\lim_{n \to \infty} B(n)/n = 0$.
+\item Is $\lim_{n \to \infty} B(n) = 1$ if $p > 0$ is sufficiently small?
+\end{enumerate}
+
+At $p = 1$, the same sequential uniform-target elimination game appeared independently twice in the On-Line Encyclopedia of Integer Sequences without asymptotic analysis:
+\begin{itemize}
+\item \textbf{OEIS~A071818} (Bottomley, June~7, 2002~\cite{Bottomley2002}, noted in the comments on~\cite{Eric2020} by Julian Rosen): the integer triangle $T(n, k) = (n - 1)!\,s(1, n, k)$ ($1 \le k \le n$; Table~\ref{tab:oeis}).
+\item \textbf{OEIS~A336233} (Lu, July~13, 2020~\cite{Lu2020}, ``Random Josephus Game''): the maximizing position $B(n)$, whose initial values are $1$, $1$, $3$, $1$, $2$, $3$, $4$, $6$, $8$, $1$, $1$, $2$, $3$, $4$, $5$, $6$, $8$, $9$, $11$, $12$, $14$, $16$, $17$, $19$, $21$, $23$, $25$, $1$, $1$, $1$, $2$, $\dots$ (with a tie $s(1, 3, 2) = s(1, 3, 3) = 1/2$ at $n = 3$).
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\caption{Exact values of $T(n, k) = (n - 1)!\,s(1, n, k)$ (OEIS~A071818~\cite{Bottomley2002}) and optimal positions $B(n)$ (OEIS~A336233~\cite{Lu2020}) for $1 \le n \le 7$.}\label{tab:oeis}
+\small
+\begin{tabular}{@{}rrlc@{}}
+\toprule
+$n$ & $(n - 1)!$ & Row $T(n, 1), \dots, T(n, n)$ of OEIS~A071818 & Best position(s) $B(n)$ \\
+\midrule
+$1$ & $1$ & $1$ & $1$ \\
+$2$ & $1$ & $1,\; 0$ & $1$ \\
+$3$ & $2$ & $0,\; 1,\; 1$ & $2,\, 3$ \\
+$4$ & $6$ & $3,\; 0,\; 1,\; 2$ & $1$ \\
+$5$ & $24$ & $8,\; 9,\; 3,\; 1,\; 3$ & $2$ \\
+$6$ & $120$ & $15,\; 32,\; 35,\; 24,\; 10,\; 4$ & $3$ \\
+$7$ & $720$ & $24,\; 75,\; 143,\; 169,\; 153,\; 106,\; 50$ & $4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This process bridges yet differs structurally from two familiar families. In the deterministic Josephus problem with step $q \ge 2$~\cite{GrahamKnuthPatashnik1994,OdlyzkoWilf1991}, the survivor exhibits multiplicative self-similarity of ratio $q/(q - 1)$, whereas the Bernoulli neighbor-elimination variant of Adiceam, Robertson, Shirandami, and Tsokanos~\cite{Adiceam2024} satisfies a Gaussian central limit theorem. On the duel side, strategic sequential truels were studied by Kilgour~\cite{Kilgour1975} and Kilgour and Brams~\cite{KilgourBrams1997}, while Winkler's simultaneous \emph{group Russian roulette}, analyzed by van de Brug, Kager, and Meester~\cite{vdBKM2016,vdBKM2017}, is exchangeable across players ($s(n, k) = 1/n$) and exhibits log-periodicity in $\ln n$ only in the probability of a unique survivor. In our sequential cyclic model, turn order breaks exchangeability and generates a macroscopic log-periodic spatial wave around the entire circle with multiplicative period~$e$ in~$n$.
+
+\subsection{Main results}
+Model the $n$-player game as a finite absorbing Markov chain on the state space $\State(n) = \mathcal{P}(\{0, \dots, n - 1\}) \times \{0, \dots, n - 1\}$ (\leandecl{State}{57}) with transition matrix $P_{p,n}$ (\leandecl{step}{65}): states $(A, i)$ with $|A| \le 1$ or $i \notin A$ are absorbing, and from $(A, i)$ with $|A| \ge 2$ and $i \in A$ the chain transitions with probability $1 - p$ to $(A, \nxt(A, i))$ and with probability $p / (|A| - 1)$ to $(A \setminus \{t\}, \nxt(A \setminus \{t\}, i))$ for each $t \in A \setminus \{i\}$, where $\nxt(B, i)$ is the cyclic successor of $i$ in~$B$ (\leandecl{nextShooter}{60}). For $1 \le k \le n$, set (\leandecl{winProb}{74}, \leandecl{s}{78})
+\[
+s(p, n, k) \coloneqq \sup_{t \in \N} \sum_{j=0}^{n-1} (P_{p,n}^t)\bigl((\{0, \dots, n - 1\}, 0),\, (\{k - 1\}, j)\bigr),
+\]
+with $s(p, n, k) = 0$ outside $1 \le k \le n$, and let $\IsBest(p, n, b)$ hold when $1 \le b \le n$ and $s(p, n, k) \le s(p, n, b)$ for all $1 \le k \le n$ (\leandecl{IsBest}{82}).
+
+\begin{theorem}[Markov-chain normalization and cyclic recurrence]\label{thm:rec}
+For every $p \in (0, 1]$ and $n \ge 1$, one has $s(p, n, k) \ge 0$ (\leandecl{s\_nonneg}{1002}) and $\sum_{k=1}^n s(p, n, k) = 1$ (\leandecl{sum\_s\_eq\_one}{1009}). Moreover, for every $n \ge 2$ (\leandecl{s\_rec\_first}{1022}, \leandecl{s\_rec\_second}{1031}, and \leandecl{s\_rec\_general}{1046}),
+\begin{align*}
+s(p, n, 1) &= (1 - p)\,s(p, n, n) + p\,s(p, n - 1, n - 1), \\
+s(p, n, 2) &= (1 - p)\,s(p, n, 1) + \frac{n - 2}{n - 1}\,p\,s(p, n - 1, 1), \\
+s(p, n, k) &= (1 - p)\,s(p, n, k - 1) + \frac{n - k}{n - 1}\,p\,s(p, n - 1, k - 1) + \frac{k - 2}{n - 1}\,p\,s(p, n - 1, k - 2)
+\end{align*}
+for all $3 \le k \le n$.
+\end{theorem}
+
+\begin{theorem}[Uniform log-periodic continuum limit]\label{thm:profile}
+There exist a function $\Psi : \R \to \R$ and a constant $L > 0$, constructed in \leandecl{uniform\_log\_periodic\_profile}{4053}, such that:
+\begin{enumerate}
+\item $|\Psi(x) - \Psi(y)| \le L |x - y|$ for all $x, y \in \R$ (so $\Psi$ is continuous), $\Psi(z + 1) = \Psi(z)$ and $\Psi(z) \ge 0$ for all $z \in \R$, and $\int_0^1 \Psi(z)\,dz = 1$;
+\item the fundamental Fourier coefficient satisfies
+\[
+\biggl|\int_0^1 \Psi(z)\,e^{2\pi i z}\,dz\biggr| \ge \frac{1}{50},
+\]
+so $\Psi$ is strictly non-constant with $\min_{z \in [0,1]} \Psi(z) < 1 < M_* \coloneqq \sup_{z \in \R} \Psi(z)$;
+\item for every $\varepsilon > 0$ there exists $N_0 \in \N$ such that for all $n \ge N_0$ and all $1 \le k \le n$,
+\[
+\Bigl|n \cdot s(1, n, k) - \Psi\Bigl(\ln n - \frac{k - 1}{n}\Bigr)\Bigr| < \varepsilon.
+\]
+Equivalently, OEIS~A071818 satisfies $T(n, k) = (n - 1)!\,n^{-1}(\Psi(\ln n - (k - 1)/n) + o(1))$ uniformly over $1 \le k \le n$ as $n \to \infty$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Peak scaling and macroscopic oscillation at $p = 1$]\label{thm:best}
+Let $M_* = \sup_{z \in \R} \Psi(z) > 1$. For every sequence $B : \N \to \N$ with $\IsBest(1, n, B(n))$ for all $n \ge 1$ (including OEIS~A336233):
+\begin{enumerate}
+\item $\lim_{n \to \infty} n \cdot s(1, n, B(n)) = M_* > 1$ (\leandecl{best\_scaled\_prob\_tendsto}{4748});
+\item $\liminf_{n \to \infty} B(n)/n < \limsup_{n \to \infty} B(n)/n$ (strict macroscopic oscillation, proved in \leandecl{liminf\_lt\_limsup\_best\_ratio\_one}{4824});
+\item $\lim_{n \to \infty} B(n)/n$ does not exist in $\R$ (\leandecl{not\_tendsto\_best\_ratio\_one}{4906}).
+\end{enumerate}
+\end{theorem}
+
+\begin{corollary}[Refutation of universal convergence; \leandecl{mathoverflow\_363032}{4927}]\label{cor:mo}
+Every finite game $n \ge 1$ admits a best position $B(n)$ (\leandecl{exists\_best\_seq}{4915}). Consequently, the universal statement that for every $p \in (0, 1]$ and every best-position sequence $B(n)$ the ratio $B(n)/n$ converges in $\R$ is false (failing at $p = 1$), as is its conjunction with the statement that there exists $p_0 > 0$ such that $B(n) \to 1$ for all $p \in (0, p_0]$ and all best-position sequences $B(n)$.
+\end{corollary}
+
+\begin{remark}[Scope and open small-$p$ questions]\label{rem:scope}
+In~\cite{Eric2020}, the question ``Does $\lim_{n \to \infty} B(n)/n$ exist for any $p$?'' admits both a universal reading (``for every $p \in (0, 1]$'', negated in Corollary~\ref{cor:mo}) and an existential reading (``for some $p \in (0, 1]$''), alongside the explicit $p = 1$ question of whether $\lim_{n \to \infty} B(n)/n = 0$. Theorems~\ref{thm:profile} and~\ref{thm:best} completely resolve the $p = 1$ dynamics---revealing that the apparent flattening on linear plots of $B(n)$ versus $n$ reflects the exponential stretching of $\ln n$-periodic cycles of multiplicative period~$e$, with zero decay in normalized wave amplitude---and settle the asymptotics of OEIS~A071818 and non-convergence of $B(n)/n$ for OEIS~A336233. Both the existential small-$p$ question ($\exists p \in (0, 1)$ with $B(n)/n$ convergent) and the second question ($B(n) \to 1$ for all sufficiently small $p > 0$) remain open; see Section~\ref{sec:num}.
+\end{remark}
+
+\section{Exact Markov-Chain Reduction for All \texorpdfstring{$p \in (0, 1]$}{p in (0, 1]}}\label{sec:mc}
+
+Identify the $n$ players with $\Fin\,n = \{0, \dots, n - 1\}$, so player $k \in \{1, \dots, n\}$ has index $k - 1$. For $A \subseteq \Fin\,n$ with $m = |A| \ge 1$ and $i \in A$, let $e_A : \Fin\,m \xrightarrow{\sim} A$ be the strictly increasing enumeration, put $c_A(i) = |\{j \in A : j < i\}|$ (so $e_A(c_A(i)) = i$), and define the cyclic indexing $\cycAt(A, i, r) \coloneqq e_A((c_A(i) + r) \bmod m)$ for $r \in \N$ (\leandecl{cycAt}{88}).
+
+\begin{lemma}[Cyclic shift; \leandecl{cycAt\_nextShooter}{213}, \leandecl{cycAt\_erase\_shift}{276}]\label{lem:cyc}
+Let $i \in A \subseteq \Fin\,n$ with $m = |A| \ge 2$.
+\begin{enumerate}
+\item The map $r \mapsto \cycAt(A, i, r)$ maps $\{0, \dots, m - 1\}$ bijectively onto $A$ with $0 \mapsto i$ and $\{1, \dots, m - 1\} \xrightarrow{\sim} A \setminus \{i\}$ (\leandecl{cycAt\_injOn}{185}, \leandecl{image\_cycAt\_Ico\_eq\_erase}{239}), and $\cycAt(A, \nxt(A, i), r) = \cycAt(A, i, r + 1)$ for all $r \in \N$.
+\item For $1 \le u < m$, put $t = \cycAt(A, i, u)$, $B = A \setminus \{t\}$, and $i' = \nxt(B, i)$. Then $|B| = m - 1$, $i, i' \in B$ (\leandecl{nextShooter\_mem}{697}), $\cycAt(B, i', m - 2) = i$, $\cycAt(B, i', r - 1) = \cycAt(A, i, r)$ for $1 \le r < u$, and $\cycAt(B, i', r - 2) = \cycAt(A, i, r)$ for $u < r < m$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part~(1) follows from $\nxt(A, e_A(a)) = e_A((a + 1) \bmod m)$ (\leandecl{nextShooter\_orderEmbOfFin}{126}), proved by splitting on $a + 1 < m$, together with injectivity of $e_A$. For~(2), every $x \in B$ satisfies $c_B(x) = c_A(x) - \mathbf{1}_{c_A(t) < c_A(x)}$. With $c_A(t) = (c_A(i) + u) \bmod m$ and $c_A(x) = (c_A(i) + r) \bmod m$ for $r \in \{0, \dots, m - 1\} \setminus \{u\}$ and $x = \cycAt(A, i, r)$, checking the wrap-around cases relative to~$m$ gives $(c_B(x) + (m - 1) - c_B(i)) \bmod (m - 1) = r$ if $r < u$ and $r - 1$ if $u < r$. Thus $\cycAt(B, i, r) = x$ for $r < u$ and $\cycAt(B, i, r - 1) = x$ for $u < r$. Applying~(1) to $(B, i)$ gives $\cycAt(B, i', q) = \cycAt(B, i, q + 1)$, yielding all three identities at $q = m - 2$, $q = r - 1$, and $q = r - 2$.
+\end{proof}
+
+For $x = (A, i) \in \State(n)$ and $k \in \Fin\,n$, define $f_{x,k}(t) = \sum_{j=0}^{n-1} (P_{p,n}^t)(x, (\{k\}, j))$ and the absorption probability $V_p(x, k) = \sup_{t \in \N} f_{x,k}(t)$ (\leandecl{stateWin}{495}).
+
+\begin{lemma}[One-step harmonicity; \leandecl{step\_pow\_row\_sum}{447}, \leandecl{stateWin\_harmonic}{570}]\label{lem:harm}
+Let $p \in [0, 1]$ and $n \ge 1$.
+\begin{enumerate}
+\item Each $P_{p,n}^t$ has nonnegative entries (\leandecl{step\_pow\_nonneg}{436}), unit row sums, and support monotonicity $(P_{p,n}^t)(x, y) \neq 0 \implies y_1 \subseteq x_1$ (\leandecl{step\_pow\_support\_subset}{480}).
+\item Each $f_{x,k}(t)$ is nondecreasing in~$t$ and bounded above by~$1$, so $f_{x,k}(t) \to V_p(x, k)$ as $t \to \infty$; moreover $V_p(x, k) = 0$ if $k \notin x_1$ (\leandecl{stateWin\_of\_notMem}{536}) and $V_p((\{k\}, i), k) = 1$ (\leandecl{stateWin\_singleton}{548}).
+\item Whenever $|A| \ge 2$ and $i \in A$,
+\[
+V_p((A, i), k) = (1 - p)\,V_p\bigl((A, \nxt(A, i)), k\bigr) + \sum_{w \in A \setminus \{i\}} \frac{p}{|A| - 1}\,V_p\bigl((A \setminus \{w\}, \nxt(A \setminus \{w\}, i)), k\bigr).
+\]
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part~(1) holds by induction on $t$ from \leandecl{step\_nonneg}{399}, \leandecl{step\_row\_sum}{418}, and \leandecl{step\_support\_subset}{463}. In~(2), since $(\{k\}, j)$ is absorbing (\leandecl{step\_of\_absorbing}{459}), $(P_{p,n}^{t+1})(x, (\{k\}, j)) \ge (P_{p,n}^t)(x, (\{k\}, j)) P_{p,n}((\{k\}, j), (\{k\}, j)) = (P_{p,n}^t)(x, (\{k\}, j))$, while $f_{x,k}(t) \le \sum_y (P_{p,n}^t)(x, y) = 1$, giving monotone convergence and the boundary values. Expanding $P_{p,n}^{t+1} = P_{p,n} P_{p,n}^t$ and letting $t \to \infty$ gives~(3).
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:rec}]
+For $p \in (0, 1]$, define $R_p(m, r)$ recursively on $m \ge 1$ ($0 \le r < m$) in \leandecl{recWin}{611} by $R_p(1, 0) = 1$ and, for $m \ge 2$ with $q = 1 - p \in [0, 1)$ (so $1 - q^m > 0$),
+\[
+R_p(m, r) \coloneqq \frac{p}{1 - q^m} \sum_{d=0}^{m-1} q^d\,\rho_{p,m}\bigl((r + m - d) \bmod m\bigr),
+\]
+where $\rho_{p,m}(0) = R_p(m - 1, m - 2)$ and $\rho_{p,m}(j) = ((m - 1 - j) R_p(m - 1, j - 1) + (j - 1) R_p(m - 1, j - 2))/(m - 1)$ for $1 \le j < m$. Shifting $d \mapsto d + 1$ gives the cyclic identity $R_p(m, r) = (1 - p) R_p(m, (r + m - 1) \bmod m) + p\,\rho_{p,m}(r)$ (\leandecl{recWin\_cyclic\_eq}{628}).
+
+We show by induction on $m = |A| \ge 1$ that $V_p((A, i), \cycAt(A, i, r)) = R_p(m, r)$ for all $i \in A$ and $0 \le r < m$ (\leandecl{stateWin\_eq\_recWin}{705}). The base $m = 1$ holds by Lemma~\ref{lem:harm}(2). For $m \ge 2$, reindexing $w = \cycAt(A, i, u)$ ($1 \le u < m$) in Lemma~\ref{lem:harm}(3) and applying Lemma~\ref{lem:cyc}(2), the induction hypothesis, and $V_p((A \setminus \{w\}, \cdot), w) = 0$ at $u = r$ turns the elimination sum into $p\,\rho_{p,m}(r)$ (for $r = 0$, all $m - 1$ indices give $R_p(m - 1, m - 2)$; for $1 \le r < m$, the $m - 1 - r$ indices $u > r$ give $R_p(m - 1, r - 1)$ and the $r - 1$ indices $u < r$ give $R_p(m - 1, r - 2)$). Since $\cycAt(A, \nxt(A, i), (r + m - 1) \bmod m) = \cycAt(A, i, r)$, the difference $E(i, r) = |V_p((A, i), \cycAt(A, i, r)) - R_p(m, r)|$ satisfies $E(i, r) = (1 - p) E(\nxt(A, i), (r + m - 1) \bmod m)$. At a maximizer $(i_0, r_0)$ on the finite set $A \times \{0, \dots, m - 1\}$, $E(i_0, r_0) \le (1 - p) E(i_0, r_0)$ with $p > 0$ forces $E \equiv 0$.
+
+Taking $(A, i) = (\Fin\,n, 0)$ yields $s(p, n, k) = R_p(n, k - 1)$ for $1 \le k \le n$ (\leandecl{s\_eq\_recWin}{894}). Induction on $m$ gives $R_p(m, r) \ge 0$ (\leandecl{recWin\_nonneg}{900}) and, summing the cyclic identity and canceling $p > 0$, $\sum_{r=0}^{m-1} R_p(m, r) = 1$ (\leandecl{sum\_recWin\_eq\_one}{921}), since each $R_p(m - 1, u)$ receives total weight $1$ in $\sum_{r=0}^{m-1} \rho_{p,m}(r)$. Specializing the cyclic identity to $r = 0$, $r = 1$, and $r = k - 1$ ($3 \le k \le n$) proves the three recurrence equations.
+\end{proof}
+
+\section{Hermite-Cubic Barrier and Discrete Lipschitz Regularity at \texorpdfstring{$p = 1$}{p = 1}}\label{sec:lip}
+
+Set $p = 1$ and write $W(m, r) \coloneqq R_1(m, r) = s(1, m, r + 1)$ ($0 \le r < m$), so $W(1, 0) = 1$, $W(m, r) \ge 0$, $\sum_{r=0}^{m-1} W(m, r) = 1$, and for all $m \ge 2$,
+\[
+W(m, 0) = W(m - 1, m - 2), \quad W(m, r) = \frac{m - 1 - r}{m - 1}\,W(m - 1, r - 1) + \frac{r - 1}{m - 1}\,W(m - 1, r - 2)
+\]
+for $1 \le r < m$. Naive rescaling $(m - 1) W(m, r)$ acquires a wrap-around factor $(m - 1)/(m - 2) = 1 + 1/(m - 2)$ at $r = 0$, whose non-summable harmonic product spoils direct $L^\infty$ and discrete Lipschitz estimates. To cancel both the $O(m^{-1})$ wrap-around jump and the $O(m^{-2})$ endpoint difference jumps simultaneously, we introduce the Hermite cubic $h(t) \coloneqq t^2(2 - t)$ (\leandecl{hCubic}{1097}), which satisfies $h(0) = 0$, $h(1) = 1$, $h'(0) = 0$, and $h'(1) = 1$.
+
+\begin{lemma}[Cubic regularity; \leandecl{hCubic\_bounds}{1102}, \leandecl{abs\_hCubic\_sub\_le}{1111}, \leandecl{abs\_hCubic\_diff2\_le}{1126}]\label{lem:cubic}
+We have $h(0) = 0$ (\leandecl{hCubic\_zero}{1099}), $h(1) = 1$ (\leandecl{hCubic\_one}{1100}), and for all $x, y, x', y' \in [0, 1]$:
+\begin{enumerate}
+\item $0 \le h(x) \le 1$;
+\item $|h(x) - h(y)| \le 2 |x - y|$;
+\item $|(h(x) - h(y)) - (h(x') - h(y'))| \le 3 |(x - y) - (x' - y')| + 4 |x' - y'|\,|y - y'|$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Part~(1) follows from $h(x) = x^2(2 - x) \ge 0$ and $1 - h(x) = (1 - x)((1 - x)(1 + x) + x) \ge 0$. Set $Q(x, z) = 2(x + z) - (x^2 + x z + z^2)$, so $h(x) - h(y) = (x - y) Q(x, y)$. On $[0, 1]^2$, $Q(x, y) = x(2 - x - y) + y(2 - y) \ge 0$ and $2 - Q(x, y) = (1 - x)^2 + (1 - y)^2 + x y \ge 0$, giving~(2). For~(3), let $d = x - y$, $d' = x' - y'$, and $z = y + d' \in [-1, 2]$; then
+\[
+(h(x) - h(y)) - (h(x') - h(y')) = (d - d') Q(x, z) + d'(y - y')\bigl(4 - 3(y + x')\bigr).
+\]
+For $x \in [0, 1]$ and $z \in [-1, 2]$, we have $3 - Q(x, z) = 1 + (1 - x - z/2)^2 + (1 - z/2)^2 + z^2/2 \ge 0$, while $3 + Q(x, z)$ equals $(2 - z)(1 + z) + z + (1 - x^2) + x(2 - z) \ge 0$ for $z \ge 0$ and $(1 + z)(3 - z) + x(2 - x - z) \ge 0$ for $z < 0$; combined with $|4 - 3(y + x')| \le 4$, this yields~(3).
+\end{proof}
+
+For $m \ge 2$ and $0 \le r < m$, set $\alpha_m(r) \coloneqq (m - 1) + h(r / (m - 1)) \in [m - 1, m]$ (\leandecl{alphaW}{1169}, \leandecl{alphaW\_bounds}{1175}) and $g_m(r) \coloneqq \alpha_m(r) W(m, r)$. For $m \ge 3$, $\alpha_m(0) = m - 1 = \alpha_{m-1}(m - 2)$ (\leandecl{alphaW\_zero\_eq}{1192}) yields the exact wrap-around identity $g_m(0) = g_{m-1}(m - 2)$ (\leandecl{gW\_zero}{1201}), while for $1 \le r < m$ (\leandecl{gW\_pos\_idx}{1211}),
+\[
+g_m(r) = c_1(m, r)\,g_{m-1}(r - 1) + c_2(m, r)\,g_{m-1}(r - 2),
+\]
+where $c_1(m, r) = \frac{m - 1 - r}{m - 2}(1 + \cE_m(r, 1)) \ge 0$ (\leandecl{c1W}{1205}), $c_2(m, r) = \frac{r - 1}{m - 2}(1 + \cE_m(r, 2)) \ge 0$ (\leandecl{c2W}{1208}), with $c_2(m, 1) = c_1(m, m - 1) = 0$, and relative defect (\leandecl{rhoErr}{1233})
+\[
+\cE_m(r, d) \coloneqq \frac{m - 2}{m - 1}\,\frac{\alpha_m(r)}{\alpha_{m-1}(r - d)} - 1.
+\]
+
+\begin{lemma}[Weight-defect estimates]\label{lem:defect}
+Put $q = m - 1$ and $u = m - 2$.
+\begin{enumerate}
+\item For $m \ge 5$, $1 \le r < m$, and $d \in \{1, 2\}$ with $d \le r$, $|\cE_m(r, d)| \le 5/(q u)$ (\leandecl{abs\_rhoErr\_le}{1236}); hence $|c_1(m, r) + c_2(m, r) - 1| \le 5/(q u)$ (\leandecl{abs\_c1W\_add\_c2W\_sub\_one\_le}{1296}).
+\item For $m \ge 6$, $1 \le r < m$, and $d \in \{1, 2\}$ with $d + 1 \le r$, $|\cE_m(r, d) - \cE_m(r - 1, d)| \le 25/(q u^2)$ (\leandecl{abs\_rhoErr\_step\_le}{1343}); hence $|(c_1(m, r) + c_2(m, r)) - (c_1(m, r - 1) + c_2(m, r - 1))| \le 35/(q u^2)$ for all $2 \le r < m$ (\leandecl{abs\_cW\_sum\_diff\_le}{1498}).
+\item For $m \ge 6$, the endpoint defects satisfy $|1 - c_2(m, m - 1)| \le 3/(q u^2)$ and $|c_1(m, 1) - 1| \le 2/q^3$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+Put $x = r/q, y = (r - d)/u \in [0, 1]$. Using $q = u + 1$, we have $\cE_m(r, d) = (u(h(x) - h(y)) - h(y))/(q(u + h(y)))$ and $x - y = (d u + d - r)/(u q)$, so $|x - y| \le 2/u$. Lemma~\ref{lem:cubic}(1)--(2) gives $|u(h(x) - h(y)) - h(y)| \le 5$ and $u + h(y) \ge u$, proving~(1) after convex combination.
+
+For~(2), put $x' = (r - 1)/q$ and $y' = (r - 1 - d)/u$, with numerators $N_1, N_2$ and denominators $D_1 = u + h(y), D_2 = u + h(y') \ge u$. Since $y - y' = 1/u$, $(x - y) - (x' - y') = -1/(u q)$, and $|x' - y'| \le 2/u$, Lemma~\ref{lem:cubic}(2)--(3) gives $|(h(x) - h(y)) - (h(x') - h(y'))| \le 11/u^2$, $|h(y) - h(y')| \le 2/u$, and $|N_1 - N_2| \le 13/u$, while $|N_2| \le 5$, whence
+\[
+|\cE_m(r, d) - \cE_m(r - 1, d)| \le \frac{|N_1 - N_2|}{q D_1} + \frac{|N_2|\,|D_2 - D_1|}{q D_1 D_2} \le \frac{13}{q u^2} + \frac{10}{q u^3} \le \frac{25}{q u^2}.
+\]
+Decomposing $(c_1(m, r) + c_2(m, r)) - (c_1(m, r - 1) + c_2(m, r - 1))$ into $\frac{q - r}{u}(\cE_m(r, 1) - \cE_m(r - 1, 1)) + \frac{r - 2}{u}(\cE_m(r, 2) - \cE_m(r - 1, 2)) + \frac{1}{u}(\cE_m(r, 2) - \cE_m(r - 1, 1))$ (with the middle term absent for $r = 2$) yields the bound $(25 + 10)/(q u^2) = 35/(q u^2)$. Finally, expanding $h(1 - 1/u)$ and $h(1/q)$ gives $1 - c_2(m, m - 1) = -(2 u^2 - 1)/(u^3 q\,\alpha_{m-1}(m - 3))$ and $c_1(m, 1) - 1 = (2 q - 1)/q^4$, yielding~(3) since $\alpha_{m-1}(m - 3) \ge u \ge 4$.
+\end{proof}
+
+\begin{lemma}[Discrete Gronwall lemma; \leandecl{seq\_bdd\_of\_inv\_sq}{1613}]\label{lem:gron}
+If $(x_m)_{m \ge 0}$ in $[0, \infty)$ satisfies $x_m \le (1 + A/(m - 4)^2) x_{m-1} + B/(m - 4)^2$ for all $m \ge 6$ with $A > 0$ and $B \ge 0$, then $x_m \le e^A(x_5 + B/A)$ for all $m \ge 5$.
+\end{lemma}
+
+\begin{proof}
+We have $x_m + B/A \le (1 + A/(m - 4)^2)(x_{m-1} + B/A) \le \exp(A/(m - 4)^2)(x_{m-1} + B/A)$; telescoping via $1/(k + 2)^2 \le 1/(k + 1) - 1/(k + 2)$ for $k = m - 6 \ge 0$ concludes.
+\end{proof}
+
+\begin{proposition}[Uniform $L^\infty$ and discrete Lipschitz bounds; \leandecl{mul\_W\_sup\_and\_lipschitz}{2254}]\label{prop:lip}
+There exist constants $C_{\sup} > 0$ and $C_{\Lip} > 0$ such that for all $m \ge 2$ and all $0 \le r < m$,
+\[
+0 \le m W(m, r) \le C_{\sup}, \qquad \bigl|m W(m, r) - m W\bigl(m, (r + m - 1) \bmod m\bigr)\bigr| \le \frac{C_{\Lip}}{m}.
+\]
+\end{proposition}
+
+\begin{proof}
+First, $x_m = \max_{0 \le r < m} g_m(r)$ satisfies $x_m \le (1 + 5/(m - 4)^2) x_{m-1}$ for all $m \ge 6$ by $g_m(0) = g_{m-1}(m - 2)$ and Lemma~\ref{lem:defect}(1), so Lemma~\ref{lem:gron} supplies $M > 0$ with $0 \le g_m(r) \le M$ for all $m \ge 2$ and $0 \le r < m$ (\leandecl{gW\_uniform\_bdd}{1678}).
+
+Next put $\Delta_m(r) = g_m(r) - g_m((r + m - 1) \bmod m)$ (\leandecl{deltaG}{1751}) and introduce the boundary-matched piecewise-linear weight (\leandecl{gammaW}{1754}) given by $\gamma_m(0) = m - 2$, $\gamma_m(1) = m - 3$, and $\gamma_m(r) = (m - 3) + 2(r - 1)/(m - 2)$ for $2 \le r < m$, which obeys $m - 3 \le \gamma_m(r) \le m$ for $m \ge 4$ (\leandecl{gammaW\_ge}{1759}, \leandecl{gammaW\_le}{1768}). Let $y_m = \max_{0 \le r < m} \gamma_m(r) |\Delta_m(r)|$ ($m \ge 4$). Fix $m \ge 6$ and write $q = m - 1$, $u = m - 2$, and $s_4 = m - 4 \ge 2$:
+\begin{itemize}
+\item At $r = 0$, $\Delta_m(0) = \Delta_{m-1}(m - 2) + (1 - c_2(m, m - 1)) g_{m-1}(m - 3)$ and $\gamma_m(0) = \gamma_{m-1}(m - 2)$, so Lemma~\ref{lem:defect}(3) gives $\gamma_m(0) |\Delta_m(0)| \le y_{m-1} + 3 M/(q u) \le y_{m-1} + 42 M/s_4^2$.
+\item At $r = 1$, $\Delta_m(1) = \Delta_{m-1}(0) + (c_1(m, 1) - 1) g_{m-1}(0)$ and $\gamma_m(1) = \gamma_{m-1}(0)$, so Lemma~\ref{lem:defect}(3) gives $\gamma_m(1) |\Delta_m(1)| \le y_{m-1} + 2 M/q^2 \le y_{m-1} + 42 M/s_4^2$.
+\item For $2 \le r < m$, $\Delta_m(r) = c_1(m, r) \Delta_{m-1}(r - 1) + c_2(m, r - 1) \Delta_{m-1}(r - 2) + [(c_1(m, r) + c_2(m, r)) - (c_1(m, r - 1) + c_2(m, r - 1))] g_{m-1}(r - 2)$. For $j \in \{r - 1, r - 2\}$ with $j \ge 1$, putting $v = j - 1 \ge 0$ (so $r - 1 \le v + 2$) gives (\leandecl{gammaW\_ratio\_le}{1781})
+\[
+\frac{u - 1}{u}\,\frac{\gamma_m(r)}{\gamma_{m-1}(j)} \le \frac{u - 1}{u}\,\frac{u - 1 + 2(v + 2)/u}{u - 2 + 2 v/(u - 1)} \le 1 + \frac{5}{u(u - 2)},
+\]
+since clearing positive denominators leaves $(u - 2)(4 u - 4) + 2 v(2 u^2 + 2) \ge 0$. Combining $\frac{q - r}{u - 1} + \frac{r - 2}{u - 1} = 1$, $(1 + 5/(q u))(1 + 5/(u s_4)) \le 1 + 16/s_4^2$, and Lemma~\ref{lem:defect}(2) (with $35 m \le 42 q$) yields $\gamma_m(r) |\Delta_m(r)| \le (1 + 16/s_4^2) y_{m-1} + 42 M/s_4^2$.
+\end{itemize}
+Thus $y_m \le (1 + 16/s_4^2) y_{m-1} + 42 M/s_4^2$ for all $m \ge 6$, so Lemma~\ref{lem:gron} and $m \le 4 \gamma_m(r)$ give $|\Delta_m(r)| \le K/m$ for all $m \ge 4$. Converting back via $m W(m, r) = (m/\alpha_m(r)) g_m(r)$, $m/\alpha_m(r) \le 2$, and $|\alpha_m(r') - \alpha_m(r)| \le 1$ yields the result (with $m = 2, 3$ absorbed into the constants).
+\end{proof}
+
+\section{Harmonic-Phase Fourier Modes and Certified Lower Bound on \texorpdfstring{$|c_1|$}{|c\_1|}}\label{sec:fourier}
+
+Write $e(x) \coloneqq e^{2\pi i x}$. For $k \in \Z$ and $m \ge 1$, define (\leandecl{fourierW}{2696}, \leandecl{harmSum}{2700}, \leandecl{rotFourier}{2708})
+\[
+F_k(m) \coloneqq \sum_{r=0}^{m-1} W(m, r)\,e\!\Bigl(\frac{k r}{m}\Bigr), \qquad H_n \coloneqq \sum_{j=1}^n \frac{1}{j}, \qquad Z_k(m) \coloneqq e(-k H_{m-1})\,F_k(m),
+\]
+and for $t \in [0, 1]$ and $s \in \R$ set $\phi_t(s) \coloneqq e^{-i s t}((1 - t) + t e^{i s})$ (\leandecl{phiMult}{2430}).
+
+\begin{lemma}[Taylor bounds on $\phi_t$]\label{lem:phi}
+For every $t \in [0, 1]$, we have $|\phi_t(\theta) - 1| \le \theta^2/8$ for all $\theta \in \R$ (\leandecl{norm\_phiMult\_sub\_one\_le}{2513}), and, by \leandecl{norm\_phiMult\_centered\_le}{2571},
+\[
+\Bigl|\phi_t(\theta) - \Bigl(1 - \frac{\theta^2}{16}\Bigr)\Bigr| \le \frac{\theta^2}{16} + \frac{\theta^3}{48} \qquad (\theta \ge 0).
+\]
+\end{lemma}
+
+\begin{proof}
+Differentiating gives $\phi_t'(s) = i t(1 - t) e^{-i s t}(e^{i s} - 1)$, $\phi_t''(s) = -t(1 - t) e^{-i s t}((1 - t) e^{i s} + t)$, and $\phi_t'''(s) = -i t(1 - t) e^{-i s t}((1 - t)^2 e^{i s} - t^2)$ (\leandecl{hasDerivAt\_phiMult}{2452}, \leandecl{hasDerivAt\_phiMultD1}{2466}, \leandecl{hasDerivAt\_phiMultD2}{2487}). Put $u = t(1 - t) \in [0, 1/4]$. Since $|e^{i s} - 1| \le |s|$, we have $|\phi_t'(s)| \le |s|/4$, and integrating from $0$ to $\theta$ gives the first bound. Moreover $|\phi_t'''(s)| \le u((1 - t)^2 + t^2) = u(1 - 2 u) = 1/8 - 2(u - 1/4)^2 \le 1/8$. Since $\phi_t(0) = 1$, $\phi_t'(0) = 0$, and $\phi_t''(0) = -u$, integrating three times on $[0, \theta]$ gives $|\phi_t(\theta) - (1 - u \theta^2/2)| \le \theta^3/48$; centering $u/2 \in [0, 1/8]$ around $1/16$ adds $|1/16 - u/2|\theta^2 \le \theta^2/16$.
+\end{proof}
+
+\begin{proposition}[Convergence of all phase-compensated modes; \leandecl{fourierW\_step\_identity}{2712}, \leandecl{norm\_rotFourier\_step\_le}{2843}, \leandecl{tendsto\_rotFourier}{2936}]\label{prop:modes}
+For all $k \in \Z$ and $m \ge 2$,
+\[
+F_k(m) = e\!\Bigl(\frac{k}{m - 1}\Bigr) \sum_{u=0}^{m-2} W(m - 1, u)\,e\!\Bigl(\frac{k u}{m - 1}\Bigr)\,\phi_{\frac{u + 1}{m - 1}}\!\Bigl(\frac{2\pi k}{m}\Bigr),
+\]
+whence $|Z_k(m) - Z_k(m - 1)| \le \pi^2 k^2 / (2 m^2)$. Every mode $Z_k(m)$ converges to a limit $c_k \in \C$ (\leandecl{cLim}{2934}) with $c_0 = 1$ (\leandecl{cLim\_zero}{2939}) and $c_{-k} = \overline{c_k}$ (\leandecl{cLim\_neg}{2948}).
+\end{proposition}
+
+\begin{proof}
+Let $M = m - 1 \ge 1$. Substituting the recurrence for $W(M + 1, r)$ and collecting coefficients of $W(M, u)$ (using $W(M, M - 1) e(0) = W(M, M - 1) e(k(M + 1)/(M + 1))$ for $u = M - 1$) yields
+\[
+F_k(M + 1) = \sum_{u=0}^{M-1} W(M, u)\biggl(\frac{M - 1 - u}{M}\,e\!\Bigl(\frac{k(u + 1)}{M + 1}\Bigr) + \frac{u + 1}{M}\,e\!\Bigl(\frac{k(u + 2)}{M + 1}\Bigr)\biggr).
+\]
+With $t_u = (u + 1)/M$ and $\theta = 2\pi k/(M + 1)$, the identity $(1 + u)/M - t_u/(M + 1) = (u + 1)/(M + 1)$ gives $e(k/M) e(k u/M) e^{-i \theta t_u} = e(k(u + 1)/(M + 1))$, establishing the step formula. Applying the first bound of Lemma~\ref{lem:phi}, $\sum_{u=0}^{M-1} W(M, u) = 1$, and $H_M = H_{M-1} + 1/M$ yields $|Z_k(m) - Z_k(m - 1)| = |F_k(m) - e(k/(m - 1)) F_k(m - 1)| \le \frac{1}{8}(2\pi k/m)^2 = \pi^2 k^2/(2 m^2)$. Thus $(Z_k(m))$ is Cauchy (\leandecl{cauchySeq\_of\_dist\_succ\_inv\_sq}{2861}) and converges to $c_k$; $Z_0(m) = 1$ and $Z_{-k}(m) = \overline{Z_k(m)}$ pass to the limit.
+\end{proof}
+
+\begin{proposition}[Certified fundamental mode; \leandecl{norm\_cLim\_one\_ge}{3170}]\label{prop:c1}
+One has $|c_1| \ge 1/50$.
+\end{proposition}
+
+\begin{proof}
+Exact rational evaluation of the recurrence up to $m = 12$ (\leandecl{W\_twelve\_values}{2959}) gives
+\begin{align*}
+\bigl(W(12, r)\bigr)_{r=0}^{11} = \Bigl(&\tfrac{5919}{44800},\, \tfrac{6763}{49896},\, \tfrac{4985753}{39916800},\, \tfrac{671959}{6652800},\, \tfrac{2801033}{39916800},\, \tfrac{446801}{9979200}, \\
+&\tfrac{263839}{7983360},\, \tfrac{726409}{19958400},\, \tfrac{509081}{9979200},\, \tfrac{157667}{2217600},\, \tfrac{260761}{2851200},\, \tfrac{432983}{3991680}\Bigr).
+\end{align*}
+Evaluating $e(r/12) \in \Q(\sqrt{3}) + i \Q(\sqrt{3})$ gives $\Real\,F_1(12) = \frac{5854159}{39916800} + \frac{12311}{151200}\sqrt{3} > 0.2876$ and $\Imag\,F_1(12) = \frac{316871}{6652800} + \frac{7291}{277200}\sqrt{3} > 0.0931$ (via $1.732^2 < 3$), so $|F_1(12)| \ge 302/1000$ (\leandecl{norm\_fourierW\_one\_twelve}{3054}). From $\frac{1}{2} = \sin(\pi/6) \ge \frac{\pi}{6} - \frac{1}{6}(\frac{\pi}{6})^3$ we obtain $\pi < 3.1445$, hence $\pi^2/4 \le 5/2$ and $\pi^3/6 \le 26/5$. For every $m \ge 13$, combining Proposition~\ref{prop:modes} ($k = 1$) with the centered estimate of Lemma~\ref{lem:phi} at $\theta = 2\pi/m$ yields
+\[
+\Bigl|F_1(m) - e\!\Bigl(\frac{1}{m - 1}\Bigr)\Bigl(1 - \frac{\pi^2}{4 m^2}\Bigr) F_1(m - 1)\Bigr| \le \frac{\pi^2}{4 m^2} + \frac{\pi^3}{6 m^3},
+\]
+and hence $|F_1(m)| \ge (1 - \frac{5}{2 m^2}) |F_1(m - 1)| - \frac{5}{2 m^2} - \frac{26}{5 m^3}$. Set $\ell(x) \coloneqq \frac{1}{50} + \frac{32}{10 x - 5}$. Then $\ell(12) = \frac{343}{1150} < \frac{302}{1000} \le |F_1(12)|$, and for every $x \ge 13$ one has the exact polynomial identity
+\begin{multline*}
+100 x^3(2 x - 1)(2 x - 3)\biggl[\Bigl(1 - \frac{5}{2 x^2}\Bigr)\ell(x - 1) - \frac{5}{2 x^2} - \frac{26}{5 x^3} - \ell(x)\biggr] \\
+= 260(x - 13)^3 + 6900(x - 13)^2 + 52575(x - 13) + 87035 > 0.
+\end{multline*}
+Induction yields $|Z_1(m)| = |F_1(m)| \ge \ell(m) > 1/50$ for all $m \ge 12$, so $|c_1| \ge 1/50$.
+\end{proof}
+
+Finally, applying $\ln x \le x - 1$ to $1 + 1/m$ and $m/(m + 1)$ gives $0 \le (H_m - \ln(m + 1)) - (H_{m-1} - \ln m) \le \frac{1}{m(m + 1)}$ for $m \ge 2$, establishing the Euler--Mascheroni limit $\gamma \coloneqq \lim_{n \to \infty}(H_{n-1} - \ln n) \in \R$ (\leandecl{exists\_euler\_gamma}{3373}).
+
+\section{Discrete Fej\'er Approximation, Continuum Limit, and Oscillation}\label{sec:fejer}
+
+For $N \in \N$ and $u \in \R$, consider the Fej\'er kernel~\cite{Fejer1904} (\leandecl{fejerR}{3425}, \leandecl{fejerR\_eq\_norm\_sq}{3504})
+\[
+K_N(u) \coloneqq \sum_{k=-N}^N \Bigl(1 - \frac{|k|}{N + 1}\Bigr) e(k u) = \frac{1}{N + 1}\,\Bigl|\sum_{j=0}^N e(j u)\Bigr|^2.
+\]
+
+\begin{lemma}[Discrete Fej\'er kernel]\label{lem:fejer}
+For every $N \in \N$: (1)~$K_N(u) \ge 0$ (\leandecl{fejerR\_nonneg}{3513}) and $K_N(u + q) = K_N(u)$ for all $u \in \R$, $q \in \Z$ (\leandecl{fejerR\_periodic}{3516}); (2)~$K_N(u) \le 1/(4(N + 1) u^2)$ whenever $0 < |u| \le 1/2$ (\leandecl{fejerR\_tail\_le}{3524}); and (3)~$\frac{1}{m} \sum_{r=0}^{m-1} K_N(u + r/m) = 1$ for every integer $m > N$ and $u \in \R$ (\leandecl{fejerR\_discrete\_avg}{3573}).
+\end{lemma}
+
+\begin{proof}
+Grouping $|\sum_{j=0}^N e(j u)|^2 = \sum_{a,b=0}^N e((a - b) u)$ by $k = a - b$ gives the squared-modulus identity and~(1). For~(2), $|e(u) - 1|\,|\sum_{j=0}^N e(j u)| = |e(u)^{N+1} - 1| \le 2$ and $|e(u) - 1| = 2|\sin(\pi u)| \ge 4|u|$ on $0 < |u| \le 1/2$ (by Jordan's inequality), so $|\sum_{j=0}^N e(j u)| \le 1/(2|u|)$. For~(3), $\frac{1}{m}\sum_{r=0}^{m-1} e(k(u + r/m))$ equals $1$ at $k = 0$ and vanishes for $1 \le |k| \le N < m$ since $e(k/m) \neq 1$ and $e(k/m)^m = 1$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:profile}]
+For each $m \ge 2$, define the $1$-periodic piecewise-linear interpolant $\Phi_m : \R \to \R$ (\leandecl{phiInterp}{3665}) by putting $u = m\{H_{m-1} - z\} \in [0, m)$ (with $\{w\} = w - \lfloor w \rfloor$), $r = \lfloor u \rfloor \in \{0, \dots, m - 1\}$, $s = u - r \in [0, 1)$, and $\Phi_m(z) = (1 - s)(m W(m, r)) + s(m W(m, (r + 1) \bmod m))$. Then $\Phi_m(z + 1) = \Phi_m(z)$ (\leandecl{phiInterp\_periodic}{3673}), $\Phi_m(H_{m-1} - r/m) = m W(m, r)$ for $0 \le r < m$ (\leandecl{phiInterp\_node}{3683}), and Proposition~\ref{prop:lip} yields $0 \le \Phi_m(z) \le C_{\sup}$ and $|\Phi_m(x) - \Phi_m(y)| \le C_{\Lip} |x - y|$ for all $x, y, z \in \R$ (\leandecl{phiInterp\_bounds\_and\_lip}{3696}).
+
+Define $T_{N,m}(z) = \Real \sum_{k=-N}^N (1 - |k|/(N + 1)) Z_k(m) e(k z)$ (\leandecl{fejerApprox}{3623}) and its modewise limit $P_N(z) = \Real \sum_{k=-N}^N (1 - |k|/(N + 1)) c_k e(k z)$ (\leandecl{fejerLimit}{3628}). Interchanging sums gives $T_{N,m}(z) = \frac{1}{m} \sum_{r=0}^{m-1} (m W(m, r)) K_N(u_r)$ with $u_r = z - H_{m-1} + r/m$ (\leandecl{fejerApprox\_eq\_conv}{3633}). For $m > N$ ($m \ge 2$) and $\delta \in (0, 1/2]$, let $v_r = u_r - \lfloor u_r + 1/2 \rfloor \in [-1/2, 1/2]$, so $K_N(u_r) = K_N(v_r) \ge 0$ and $m W(m, r) = \Phi_m(z - v_r)$. Bounding $|m W(m, r) - \Phi_m(z)| K_N(u_r)$ by $C_{\Lip} \delta K_N(u_r)$ when $|v_r| \le \delta$ and by $C_{\sup}/(4(N + 1) \delta^2)$ when $|v_r| > \delta$ (via Lemma~\ref{lem:fejer}(2)), and averaging over $r$ via Lemma~\ref{lem:fejer}(3), yields the estimate (\leandecl{abs\_fejerApprox\_sub\_phiInterp\_le}{3856})
+\[
+\sup_{z \in \R} |T_{N,m}(z) - \Phi_m(z)| \le C_{\Lip}\,\delta + \frac{C_{\sup}}{4(N + 1)\delta^2}.
+\]
+For fixed $N$, Proposition~\ref{prop:modes} gives $\sup_{z \in \R} |T_{N,m}(z) - P_N(z)| \le \sum_{k=-N}^N |Z_k(m) - c_k| \to 0$ as $m \to \infty$ (\leandecl{fejerApprox\_tendsto\_uniform}{3970}). Choosing $\delta = \min(1/2, \varepsilon/(8 C_{\Lip}))$, then $N$ with $C_{\sup}/(4(N + 1)\delta^2) < \varepsilon/8$, and then $m_1, m_2$ large shows that $(\Phi_m)$ is uniformly Cauchy and converges uniformly on $\R$ to a $1$-periodic, nonnegative, $C_{\Lip}$-Lipschitz function $\Phi : \R \to \R$.
+
+Trapezoidal integration of $\Phi_m(H_{m-1} - u)$ across $[r/m, (r + 1)/m]$ gives $\int_0^1 \Phi_m(z)\,dz = \sum_{r=0}^{m-1} W(m, r) = 1$, hence $\int_0^1 \Phi(z)\,dz = 1$. Likewise, Riemann-sum convergence for the Lipschitz integrand $\Phi(z) e(z)$ and uniform convergence $\Phi_m \to \Phi$ give $Z_{-1}(m) = \frac{1}{m}\sum_{r=0}^{m-1} \Phi_m(H_{m-1} - r/m) e(H_{m-1} - r/m) \to \int_0^1 \Phi(z) e(z)\,dz$, so $\int_0^1 \Phi(z) e(z)\,dz = c_{-1} = \overline{c_1}$. Setting $\Psi(z) \coloneqq \Phi(z + \gamma)$ preserves $C_{\Lip}$-Lipschitz continuity, $1$-periodicity, nonnegativity, and unit mean, yields $|\int_0^1 \Psi(z) e(z)\,dz| = |e(-\gamma)\,\overline{c_1}| = |c_1| \ge 1/50$ by Proposition~\ref{prop:c1}, and satisfies, for $1 \le k \le n$ and $z_1 = H_{n-1} - (k - 1)/n$,
+\[
+\Bigl|n \cdot s(1, n, k) - \Psi\Bigl(\ln n - \frac{k - 1}{n}\Bigr)\Bigr| \le |\Phi_n(z_1) - \Phi(z_1)| + C_{\Lip}\,|(H_{n-1} - \ln n) - \gamma| \longrightarrow 0
+\]
+uniformly over $1 \le k \le n$ as $n \to \infty$.
+\end{proof}
+
+\begin{lemma}[Density of $\ln n \bmod 1$; \leandecl{exists\_nat\_log\_mod\_one}{4695}]\label{lem:log}
+For all $\theta \in \R$, $\delta > 0$, and $N \in \N$, there exist $n \ge \max(N, 1)$ and $m \in \Z$ such that $|\ln n - \theta - m| < \delta$.
+\end{lemma}
+
+\begin{proof}
+Pick an integer $K > \max(N, 1, 1/\delta)$, then $m \in \Z$ with $\tau = \theta + m > \ln K$, and set $n = \lceil e^\tau \rceil > K$. Since $e^\tau \le n < e^\tau + 1$, we obtain $0 \le \ln n - \tau < \ln(1 + e^{-\tau}) \le e^{-\tau} < 1/K < \delta$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:best} and Corollary~\ref{cor:mo}]
+Let $\Psi$ and $L > 0$ be as in Theorem~\ref{thm:profile}. Since $\int_0^1 \Psi(z) e(z)\,dz \neq 0$ while $\int_0^1 e(z)\,dz = 0$ and $\int_0^1 \Psi(z)\,dz = 1$, continuity and $1$-periodicity yield $z_{\min}, z_* \in [0, 1]$ with $\Psi(z_{\min}) = \inf \Psi < 1 < M_* = \sup \Psi = \Psi(z_*)$, as verified in \leandecl{periodic\_exists\_lt\_one\_and\_gt\_one}{4553}. Let $\IsBest(1, n, B(n))$ hold for all $n \ge 1$.
+
+(1) Given $\varepsilon > 0$, for all large $n$ both $\max_{1 \le k \le n} |n \cdot s(1, n, k) - \Psi(\ln n - (k - 1)/n)| < \varepsilon/2$ and $L/n < \varepsilon/2$. Then $n \cdot s(1, n, B(n)) < M_* + \varepsilon/2$, while taking $t = \{\ln n - z_*\} \in [0, 1)$ and $r = \lfloor n t \rfloor \in \{0, \dots, n - 1\}$ gives $|t - r/n| \le 1/n$ and $n \cdot s(1, n, B(n)) \ge n \cdot s(1, n, r + 1) > \Psi(z_* + t - r/n) - \varepsilon/2 \ge M_* - \varepsilon$.
+
+(2) Put $f(n) = B(n)/n \in [0, 1]$ ($n \ge 1$). If $\liminf_{n \to \infty} f(n) = \limsup_{n \to \infty} f(n) = \Lambda$, then $f(n) \to \Lambda$. Put $\eta = 1 - \Psi(z_{\min}) > 0$. By Lemma~\ref{lem:log} with $\theta = z_{\min} + \Lambda$ and $\delta = \eta/(9 L)$, choose arbitrarily large $n$ and $m \in \Z$ such that $|\ln n - (z_{\min} + \Lambda) - m| < \eta/(9 L)$, $|f(n) - \Lambda| < \eta/(9 L)$, $1/n < \eta/(9 L)$, and $\max_{1 \le k \le n} |n \cdot s(1, n, k) - \Psi(\ln n - (k - 1)/n)| < \eta/3$. Then $|(\ln n - (B(n) - 1)/n) - (z_{\min} + m)| < \eta/(3 L)$, so $n \cdot s(1, n, B(n)) < \Psi(z_{\min}) + 2\eta/3 = 1 - \eta/3 < 1$, contradicting $1 = \sum_{k=1}^n s(1, n, k) \le n \cdot s(1, n, B(n))$.
+
+(3) Convergence $B(n)/n \to \Lambda$ would force $\liminf f = \limsup f$, contradicting~(2). Finally, maximizing $s(p, n, k)$ over the nonempty finite set $\{1, \dots, n\}$ supplies $B(n)$ for every $n \ge 1$, and evaluating at $p = 1$ proves Corollary~\ref{cor:mo}.
+\end{proof}
+
+\section{Numerical Profile, Open Questions, and Lean 4 Formalization}\label{sec:num}
+
+Evaluating the exact recurrence of Theorem~\ref{thm:rec} at $p = 1$ up to $n = 4000$ (purely for illustration; never used in the proof) shows that $\Psi$ is overwhelmingly dominated by its first harmonic, with $|c_1| \approx 0.2275$, $|c_2| \approx 0.0054$, $\min_{[0,1]} \Psi \approx 0.536$, and $M_* = \max_{[0,1]} \Psi \approx 1.446$ attained near $z_* \approx 0.396 \pmod 1$, giving the heuristic sawtooth law $B(n)/n \approx \{\ln n - z_*\}$ for OEIS~A336233~\cite{Lu2020} with wrap-around jumps near $n \approx e^{m + z_*}$ ($n = 4, 10, 28, 75, 203, 553, \dots$). For $p \in (0, 1)$, the cyclic denominator $1 - (1 - p) e(1/m)$ shifts the phase increment to $\frac{2\pi}{p m}$ (multiplicative period $e^p$) and attenuates the fundamental mode like $\exp(-\Theta(p^{-1}))$ as $p \downarrow 0$; determining whether $c_1(p)$ can vanish for any $p \in (0, 1)$ and whether $B(n) \to 1$ for sufficiently small $p > 0$ remain open.
+
+All definitions and proofs are formalized in Lean~4~\cite{Mathlib2020} (toolchain \texttt{v4.35.0-rc2}) in the file \texttt{Mathoverflow363032.lean} (4{,}982 lines) over just seven Mathlib imports, summarized in Table~\ref{tab:lean}, with zero \texttt{sorry}, custom axioms, \texttt{decide}, \texttt{native\_decide}, or heartbeat overrides. All six exported theorems in \texttt{Challenge.lean} (92 lines) depend solely on \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}, and are verified by \texttt{comparator}.
+
+\begin{table}[ht]
+\centering
+\caption{Structure of \texttt{Mathoverflow363032.lean} (4{,}982 lines).}\label{tab:lean}
+\small
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{0.71\textwidth}@{}}
+\toprule
+Lines & Paper & Contents and principal declarations \\
+\midrule
+1--84 & \S\ref{sec:intro} & Imports and Markov-chain definitions \texttt{State}, \texttt{nextShooter}, \texttt{step}, \texttt{winProb}, \texttt{s}, \texttt{IsBest} \\
+85--1068 & \S\ref{sec:mc} & Cyclic shift \texttt{cycAt\_erase\_shift}, harmonicity \texttt{stateWin\_harmonic}, \texttt{stateWin\_eq\_recWin}, \texttt{s\_nonneg}, \texttt{sum\_s\_eq\_one}, \texttt{s\_rec\_first}, \texttt{s\_rec\_second}, \texttt{s\_rec\_general} \\
+1069--2347 & \S\ref{sec:lip} & Cubic \texttt{hCubic}, weights \texttt{alphaW} and \texttt{gammaW}, \texttt{abs\_cW\_sum\_diff\_le}, Gronwall \texttt{seq\_bdd\_of\_inv\_sq}, and \texttt{mul\_W\_sup\_and\_lipschitz} \\
+2348--3416 & \S\ref{sec:fourier} & Multiplier \texttt{phiMult}, \texttt{norm\_phiMult\_centered\_le}, \texttt{fourierW\_step\_identity}, \texttt{tendsto\_rotFourier}, \texttt{norm\_fourierW\_one\_twelve}, \texttt{norm\_cLim\_one\_ge}, \texttt{exists\_euler\_gamma} \\
+3417--4551 & \S\ref{sec:fejer} & Fej\'er kernel \texttt{fejerR}, \texttt{fejerR\_discrete\_avg}, interpolants \texttt{phiInterp}, \texttt{abs\_fejerApprox\_sub\_phiInterp\_le}, and \texttt{uniform\_log\_periodic\_profile} \\
+4552--4982 & \S\ref{sec:fejer}, \S\ref{sec:intro} & Log density \texttt{exists\_nat\_log\_mod\_one}, \texttt{best\_scaled\_prob\_tendsto}, \texttt{liminf\_lt\_limsup\_best\_ratio\_one}, \texttt{not\_tendsto\_best\_ratio\_one}, \texttt{exists\_best\_seq}, \texttt{mathoverflow\_363032} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{99}
+
+\bibitem{Adiceam2024}
+F.~Adiceam, S.~Robertson, V.~Shirandami, and I.~Tsokanos, \emph{Randomisation in the Josephus problem}, Combin. Number Theory \textbf{13} (2024), no.~3, 277--298, \texttt{arXiv:2403.18110}.
+
+\bibitem{Bottomley2002}
+H.~Bottomley, \emph{Sequence A071818: Triangle $T(n, k)$ giving numerator of probability $T(n, k)/(n - 1)!$ that $k$-th player wins a random elimination game with $n$ players}, The On-Line Encyclopedia of Integer Sequences, June~7, 2002, \url{https://oeis.org/A071818}.
+
+\bibitem{Eric2020}
+Eric, \emph{What is the asymptotic dynamics of the winning position in this game?}, MathOverflow question~363032, June~14, 2020 (revised June~18, 2020), \url{https://mathoverflow.net/questions/363032}.
+
+\bibitem{Fejer1904}
+L.~Fej\'er, \emph{Untersuchungen \"uber Fouriersche Reihen}, Math. Ann. \textbf{58} (1904), 51--69.
+
+\bibitem{GrahamKnuthPatashnik1994}
+R.~L. Graham, D.~E. Knuth, and O.~Patashnik, \emph{Concrete Mathematics: A Foundation for Computer Science}, 2nd ed., Addison-Wesley, Reading, MA, 1994.
+
+\bibitem{Kilgour1975}
+D.~M. Kilgour, \emph{The sequential truel}, Internat. J. Game Theory \textbf{4} (1975), no.~3, 151--174.
+
+\bibitem{KilgourBrams1997}
+D.~M. Kilgour and S.~J. Brams, \emph{The truel}, Math. Mag. \textbf{70} (1997), no.~5, 315--326.
+
+\bibitem{Lu2020}
+Y.~Lu, \emph{Sequence A336233: Player with highest winning probability in the ``Random Josephus Game'' with $n$ players}, The On-Line Encyclopedia of Integer Sequences, July~13, 2020, \url{https://oeis.org/A336233}.
+
+\bibitem{Mathlib2020}
+The mathlib Community, \emph{The Lean mathematical library}, Proc. 9th ACM SIGPLAN Internat. Conf. on Certified Programs and Proofs (CPP~2020), ACM, 2020, 367--381.
+
+\bibitem{OdlyzkoWilf1991}
+A.~M. Odlyzko and H.~S. Wilf, \emph{Functional iteration and the Josephus problem}, Glasgow Math. J. \textbf{33} (1991), no.~2, 235--240.
+
+\bibitem{vdBKM2016}
+T.~van de Brug, W.~Kager, and R.~Meester, \emph{Generalized Russian roulette}, preprint, 2016, \texttt{arXiv:1609.07971}.
+
+\bibitem{vdBKM2017}
+T.~van de Brug, W.~Kager, and R.~Meester, \emph{The asymptotics of group Russian roulette}, Markov Process. Related Fields \textbf{23} (2017), no.~4, 615--636, \texttt{arXiv:1507.03805}.
+
+\end{thebibliography}
+
+\end{document}

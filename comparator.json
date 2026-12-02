@@ -1,0 +1,18 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "Mathoverflow363032.mathoverflow_363032",
+    "Mathoverflow363032.not_tendsto_best_ratio_one",
+    "Mathoverflow363032.liminf_lt_limsup_best_ratio_one",
+    "Mathoverflow363032.best_scaled_prob_tendsto",
+    "Mathoverflow363032.uniform_log_periodic_profile",
+    "Mathoverflow363032.s_rec_general"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": true
+}
